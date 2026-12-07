@@ -1,0 +1,93 @@
+---
+title: "EP02-respuesta-equipo-i"
+author: "Felipe Bobadilla; Dania Garrido; Cristobal Godoy"
+date: "2026-09-30"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+  library(dplyr)
+```
+
+```{r}
+  datos <- read.csv2("EP02-Datos.csv")
+  head(datos)
+```
+
+#### **¿Sugieren los datos que, en promedio, los atletas de la zona Centro-Sur mejoran su marca en menos de 0,49 segundos tras el entrenamiento?**
+#### El tipo de variable con el cual se trabaja es una cuantitativa continua, estas variables serian la "Previo" y "Posterior".
+#### Se selecciona el test T student de 2 muestras pareadas, debido a que se trabaja con 2 muestras, son variables cuantitativa continuas y ambas muestras siguen una distribución normal (validado a partir del test shapiro-wilk) y se desconoce de la desviacion estandar poblacional.
+#### H0: La mejora promedio de tiempo de los atletas de la zona Centro-Sur es igual o mayor a 0,49 segundos tras el entrenamiento.
+#### H1: La mejora promedio de tiempo de los atletas de la zona Centro-Sur es menor a 0,49 segundos tras el entrenamiento.
+
+```{r}
+
+  atletasCentroSur <- datos |> filter(Zona == "Centro-Sur")
+  atletasCentroSur
+  shapiro.test(atletasCentroSur$Previo)
+  shapiro.test(atletasCentroSur$Posterior)
+
+  t.test(atletasCentroSur$Previo, atletasCentroSur$Posterior, paired = TRUE)
+```
+
+#### El valor de p es 2.2e-16, por lo tanto se rechaza la hipotesis nula a favor de la alternativa, dando a concluir que la mejora promedio de tiempo de los atletas de la zona Centro-Sur es menor a 0,49 segundos tras el entrenamiento.
+
+
+#### **El programa cree que el tiempo medio de los atletas de la zona Centro-Norte antes del entrenamiento es mayor que 12,30 segundos. ¿Soportan los datos esta afirmación?**
+
+#### El tipo de variable con el cual se trabaja es una cuantitativa continua, estas variable seria la "Previo".
+#### La variable sigue la distribución normal.
+#### Se selecciona el test T student de 1 muestra, debido a que se trabaja con una muestra cuantitativa continua, se sigue una distribución normal, y la desvianza poblacional es desconocida.
+#### H0: El tiempo de los atletas de la zona Centro-Norte antes del entrenamiento es menor o igual que 12,30 segundos.
+#### H1: El tiempo promedio de los atletas de la zona Centro-Norte antes del entrenamiento es mayor que 12,30 segundos.
+
+```{r}
+  atletasCentroNorte <- datos |> filter(Zona == "Centro-Norte")
+  atletasCentroNorte
+  shapiro.test(atletasCentroNorte$Previo)
+  t.test(atletasCentroNorte$Previo)
+```
+
+#### El valor de p es 2.2e-16, por lo tanto se rechaza la hipotesis nula a favor de la alternativa, dando a concluir que el tiempo promedio de los atletas de la zona Centro-Norte antes del entrenamiento es mayor que 12,30 segundos.
+
+#### **¿Es posible afirmar que, tras los seis meses de entrenamiento, la diferencia entre el tiempo medio de los atletas de la zona Centro-Norte y el de los de la zona Sur es distinta de 0,50 segundos?**
+#### Las variables son cuantitativas continuas, las variables seria la diferencia de tiempo medio de los atletas de la zona Centro-Norte (Posterior), y la diferencia de tiempo medio de los atletas del a zona Centro-Sur (Posterior)(2 muestras).
+#### Se desconoce la varianza poblacional.
+#### H0: La diferencia entre el tiempo medio de los atletas de la zona Centro-Norte y el de los de la zona Sur es igual a 0,50 segundos.
+#### H1: La diferencia entre el tiempo medio de los atletas de la zona Centro-Norte y el de los de la zona Sur es distinta de 0,50 segundos.
+#### Se selecciona la prueba T student de 2 muestras, debido a que ambas muestras son independientes, la desvianza estandar poblacional es desconocida.
+
+```{r}
+  atletasSur <- datos |> filter(Zona == "Sur")
+  t.test(atletasCentroNorte$Posterior, atletasSur$Posterior, mu = 0.50, alternative = "two.sided")
+```
+
+#### El valor de p es 0.001324, por lo tanto se rechaza la hipotesis nula a favor de la alternativa, dando a concluir que la diferencia entre el tiempo medio de los atletas de la zona Centro-Norte y el de los de la zona Sur es distinta de 0,50 segundos.
+
+#### **¿Es distinta la proporción de atletas que mejoraron su marca en al menos 0,26 segundos entre las zonas Centro-Norte y Sur?**
+#### Se trabaja con proporciones.
+#### Las variables son cuantitativas continuas.
+#### Es la diferencia entre la cantidad de atletas que mejoraron su marca entre las zonas Centro-Norte y Sur. 
+#### H0: La proporcion de los atletas que mejoraron su marca al menos 0,26 son iguales entre la zona Centro-Norte y Sur.
+#### H1: La proporcion de los atletas que mejoraron su marca al menos 0,26 segundos son distintas entre la zona Centro-Norte y Sur.
+#### La prueba que se selecciona es la de Wilson de dos proporciones, porque es la más robusta que la de Wald, y se está trabajando con proporciones.
+
+```{r}
+atletasCentroNorteYSur <- datos |> 
+  filter(Zona == "Centro-Norte" | Zona == "Sur")
+
+atletasCentroNorteYSur$Diferencia <- atletasCentroNorteYSur$Previo - atletasCentroNorteYSur$Posterior
+atletasCentroNorteYSur$Mejora <- ifelse(atletasCentroNorteYSur$Diferencia >= 0.26, 1, 0)
+
+tabla <- table(atletasCentroNorteYSur$Zona, atletasCentroNorteYSur$Mejora)
+tabla
+
+exitos  <- tabla[, "1"]
+totales <- rowSums(tabla)
+
+testWald <- prop.test(x = exitos, n = totales, correct = FALSE)
+testWald
+```
+
+#### El valor de p es 0.8876, por lo tanto se rechaza la hipotesis alternativa, y se mantiene la hipotesis nula, dando a concluir que la proporcion de los atletas que mejoraron su marca al menos 0,26 son iguales entre la zona Centro-Norte y Sur.
