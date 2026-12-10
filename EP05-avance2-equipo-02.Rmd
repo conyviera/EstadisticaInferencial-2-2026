@@ -1,0 +1,475 @@
+---
+title: "EP05: Análisis de Varianza y Procedimientos Post Hoc"
+author: "Equipo 02"
+date: "22/10/2026"
+output: html_document
+---
+
+> **Enlace a la discusión con IA:**  
+> https://share.gemini.google/RnoxaOpRVDra
+
+---
+
+# Librerías
+
+```{r librerias, message=FALSE, warning=FALSE}
+# Paquetes utilizados en la Lectura 6 
+library(dplyr)      # Manipulación de datos
+library(ggpubr)     # Gráficos Q-Q y visualización
+library(rstatix)    # anova_test(), levene_test(), pairwise_t_test(), tukey_hsd()
+library(tibble)     # Manejo de tibbles y formato num()
+library(tidyr)      # Transformación de datos
+```
+
+# Contexto
+
+El material particulado fino, MP2,5, son partículas de hasta 2,5 micrómetros que quedan suspendidas en el aire y que, al respirarlas, llegan hasta los pulmones. En Santiago su concentración sube en invierno, sobre todo en los días secos y sin viento, cuando una capa de aire más cálido en altura deja atrapado cerca del suelo el aire frío, y con él lo que se emite. 
+
+El Sistema de Información Nacional de Calidad del Aire (SINCA), del Ministerio del Medio Ambiente, publica lo que miden sus estaciones de monitoreo, y con esos datos se puede preguntar, por ejemplo, si un invierno fue distinto de otro, o si en un mismo invierno el aire de una comuna fue distinto del de otra.
+
+```{r carga_datos, message=FALSE, warning=FALSE}
+# Lectura de la base de datos completa
+datos <- read.csv2("EP05 Datos.csv", stringsAsFactors = FALSE)
+```
+
+---
+
+# Pregunta 1  
+En la estación Las Condes, ¿la concentración diaria promedio de MP2,5 fue la misma en los inviernos de 2018, 2019, 2020 y 2022?  
+En particular, interesa comparar cada uno de los otros inviernos con el de 2020, el de las cuarentenas por la pandemia.  
+Si filtraron bien los datos, deberían obtener:  
+2018, n = 22 y media 25,91;  
+2019, n = 21 y media 24,05;  
+2020, n = 23 y media 18,35;  
+2022, n = 23 y media 28,91 [µg/m³N]. 
+
+
+## 1. Selección y justificación de procedimientos
+
+### Procedimiento ómnibus
+* **Prueba elegida:** Análisis de Varianza (ANOVA) de una vía para muestras independientes.
+* **Justificación:** Se busca comparar el valor medio poblacional de una variable continua (`mp25`) en k = 4 grupos independientes de los inviernos del 2018, 2019, 2020 y 2022 en la estación Las Condes. Siguiendo lo visto en la sección 9.1 de la lectura, el diseño con muestras independientes corresponde a situaciones donde cada grupo cuenta con sus propias observaciones y lo observado en cierto día no influye en los demás.
+
+### Procedimiento post hoc
+* **Prueba elegida:** Pruebas t para muestras independientes con corrección de Holm.
+* **Justificación:** La Lectura presenta tres procedimientos *post hoc* para muestras independientes: pruebas t por pares con ajuste de Holm/BH, HSD de Tukey y Scheffé.
+  * La **prueba de Scheffé** está orientada a contrastes complejos y combinaciones lineales arbitrarias de medias; pero su costo es ser *"muy conservadora para comparar pares"*.
+  * La **prueba HSD de Tukey** está diseñada para evaluar sistemáticamente todas las comparaciones ($\binom{4}{2} = 6$ pares), imponiendo un umbral común que pierde poder en casos donde se requiere contrastar un conjunto específico.
+  * Por lo visto, entonces la **pruebas $t$ con corrección de Holm** seria el procedimiento más conveniente visto: permitiendo evaluar las comparaciones contra el invierno de referencia (2020) manteniendo el control del error de tipo I por familia ($FWER \le \alpha$) mediante un criterio secuencial menos conservador que Bonferroni.
+
+## 2. Formulación de hipótesis
+
+### Hipótesis de la prueba ómnibus
+* $H_0$: La concentración diaria promedio poblacional de MP2,5 en la estación Las Condes fue la misma en los inviernos de 2018, 2019, 2020 y 2022.  
+  $$H_0: \mu_{2018} = \mu_{2019} = \mu_{2020} = \mu_{2022}$$
+* $H_a$: La concentración diaria promedio poblacional de MP2,5 en la estación Las Condes difiere en al menos un invierno respecto a los demás.  
+  $$H_a: \exists \, i, j \in \{2018, 2019, 2020, 2022\}, i \neq j \mid \mu_i \neq \mu_j$$
+
+### Hipótesis de los contrastes post hoc (pruebas t frente al invierno 2020)
+Para cada invierno $i \in \{2018, 2019, 2022\}$ comparado con el invierno de 2020:
+* $H_0: \mu_i - \mu_{2020} = 0$
+* $H_a: \mu_i - \mu_{2020} \neq 0$
+
+## 3. Preparación y verificación de datos
+
+Siguiendo el Script 9.3 y 9.46:
+
+```{r p1_filtrado}
+# Definición del nivel de significación (Script 9.3)
+alfa_p1 <- 0.05
+
+# Filtrado de datos para la estación Las Condes y los inviernos requeridos
+datos_p1 <- datos |>
+  filter(estacion == "Las Condes", invierno %in% c(2018, 2019, 2020, 2022)) |>
+  mutate(invierno = factor(invierno, levels = c("2020", "2018", "2019", "2022")))
+
+# Resumen de tamaño, media y varianza por grupo y totales (Script 9.4)
+resumen_p1 <- datos_p1 |>
+  group_by(invierno) |>
+  summarise(n = n(), Media = mean(mp25), Varianza = var(mp25))
+
+total_p1 <- datos_p1 |>
+  summarise(invierno = "Total", n = n(), Media = mean(mp25), Varianza = var(mp25))
+
+resumen_p1 <- bind_rows(resumen_p1, total_p1) |>
+  mutate(across(c(Media, Varianza), ~ num(., digits = 3)))
+
+print(resumen_p1)
+```
+
+Los resultados coinciden con lo establecido en el enunciado:  
+* 2018: $n = 22$, $\text{media} = 25,91$ $\mu\text{g/m}^3\text{N}$.  
+* 2019: $n = 21$, $\text{media} = 24,05$ $\mu\text{g/m}^3\text{N}$.  
+* 2020: $n = 23$, $\text{media} = 18,35$ $\mu\text{g/m}^3\text{N}$.  
+* 2022: $n = 23$, $\text{media} = 28,91$ $\mu\text{g/m}^3\text{N}$.  
+
+## 4. Verificación de condiciones
+
+Segun lo visto en la sección 9.3, se deben contrastar las condiciones para el ANOVA de muestras independientes:
+
+1. **Escala de intervalos iguales:** La concentración de material particulado MP2,5 se mide en microgramos por metro cúbico normalizado ($\mu\text{g/m}^3\text{N}$), la cual corresponde a una escala continua de razón.
+2. **Independencia:** Los días se seleccionaron aleatoriamente en cada invierno asegurando una separación de entre 4 y 7 días entre observaciones sucesivas, lo que previene problemas de autocorrelación. Tambien, las observaciones corresponden a años independientes.
+3. **Normalidad:** Se ve mediante gráficos Q-Q para cada grupo y la prueba formal de Shapiro-Wilk.
+
+```{r p1_normalidad}
+# Gráficos Q-Q por grupo (Script 9.3)
+g_qq <- ggqqplot(
+  datos_p1, 
+  x = "mp25", 
+  color = "invierno",
+  palette = c("steelblue", "steelblue1", "steelblue3", "steelblue4"),
+  xlab = "Cuantil teórico", 
+  ylab = "Cuantil observado"
+) +
+  facet_wrap(~ invierno) +
+  rremove("legend")
+
+print(g_qq)
+
+# Prueba formal de normalidad de Shapiro-Wilk con rstatix
+shapiro_p1 <- datos_p1 |>
+  group_by(invierno) |>
+  shapiro_test(mp25)
+
+print(shapiro_p1)
+```
+
+En los gráficos Q-Q, los puntos se disponen cercanos a la recta diagonal y dentro de la banda de confianza en todos los inviernos. Las pruebas de Shapiro-Wilk arrojan valores $p > 0,05$ para cada grupo, por lo que es razonable suponer normalidad.
+
+4. **Homocedasticidad:** 
+   * **Regla práctica:** La razón entre la mayor y la menor de las varianzas muestrales no debe superar 1,5.
+   * **Prueba formal de Levene:** Se ejecuta con levene_test(), la cual usa la mediana como centro (center = median).
+
+```{r p1_homocedasticidad}
+# Razón de varianzas muestrales
+varianzas <- resumen_p1 |> 
+  filter(invierno != "Total") |> 
+  pull(Varianza) |> 
+  as.numeric()
+
+razon_var <- max(varianzas) / min(varianzas)
+cat("Razón de varianzas (máx / mín):", round(razon_var, 3), "\n\n")
+
+# Prueba formal de Levene (Script 9.7)
+levene_p1 <- datos_p1 |> levene_test(mp25 ~ invierno)
+print(levene_p1)
+```
+
+La razón de varianzas es 1,297, que termina siendo inferior al umbral de 1,5. La prueba de Levene entrega un estadístico F(3,85) = 0,483 con p = 0,695 > 0,05. Entonces, no se duda de la homocedasticidad.
+
+## 5. Aplicación de pruebas estadísticas
+
+### 5.1. Procedimiento ómnibus (ANOVA)
+
+Siguiendo el Script 9.7, se calculan los resultados mediante `aov()` y con `anova_test()`:
+
+```{r p1_anova}
+# Tabla ANOVA con aov() (Script 9.7)
+aov_p1 <- datos_p1 |> aov(mp25 ~ invierno, data = _)
+print(summary(aov_p1))
+
+# Tabla ANOVA detallada con anova_test()
+anova_res_p1 <- datos_p1 |> anova_test(mp25 ~ invierno, detailed = TRUE)
+print(anova_res_p1)
+```
+
+### 5.2. Procedimiento post hoc: Pruebas t con corrección de Holm
+
+Siguiendo el Script 9.11, se aplica t independientes con la función `pairwise_t_test()` ocupando varianzas de cada par (`pool.sd = FALSE`), supuesto de homocedasticidad verificado (`var.equal = TRUE`), ajuste de Holm (`p.adjust.method = "holm"`) e intervalos con corrección de Bonferroni.
+
+```{r p1_holm}
+# Comparaciones por pares con pruebas t y ajuste de Holm (Script 9.11)
+m_p1 <- choose(nlevels(datos_p1[["invierno"]]), 2)
+
+pares_p1 <- datos_p1 |>
+  pairwise_t_test(
+    mp25 ~ invierno, 
+    pool.sd = FALSE, 
+    var.equal = TRUE, 
+    p.adjust.method = "holm", 
+    detailed = TRUE,
+    conf.level = 1 - alfa_p1 / m_p1
+  ) |>
+  mutate(p.BH = p.adjust(p, method = "BH")) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high, p, p.Holm = p.adj, p.BH) |>
+  mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm, p.BH), ~ num(., digits = 3)))
+
+print(pares_p1, width = Inf)
+```
+
+Adicionalmente, se obtienen las comparaciones con la prueba HSD de Tukey (Script 9.11):
+
+```{r p1_tukey}
+# Procedimiento HSD de Tukey (Script 9.11)
+tukey_p1 <- datos_p1 |>
+  tukey_hsd(mp25 ~ invierno, conf.level = 1 - alfa_p1) |>
+  dplyr::select(group1, group2, estimate, conf.low, conf.high, p.adj) |>
+  mutate(across(c(estimate, conf.low, conf.high, p.adj), ~ num(., digits = 3)))
+
+print(tukey_p1)
+```
+
+## 6. Discusión con la IA sobre el procedimiento post hoc
+
+* **Planteamiento inicial del equipo:**  
+  El equipo seleccionó las **pruebas $t$ independientes con corrección de Holm**, argumentando que al tener como objetivo específico comparar tres inviernos (2018, 2019 y 2022) frente al invierno de referencia (2020, cuarentenas por COVID-19), resultaba metodológicamente más potente evaluar únicamente las 3 comparaciones contra el control, evitando la baja de precisión al evaluar las 6 comparaciones por pares totales.
+
+* **Argumentos defendidos por la IA a favor de la prueba HSD de Tukey:**  
+  La IA defendió el uso del procedimiento HSD de Tukey frente a pruebas t con ajuste de Holm fundamentándose en tres razones estadísticas:
+  1. **Estimación global de la varianza del error ($MS_{error}$):** Dado que se verificó el supuesto de homocedasticidad, la varianza intra-grupo es constante. Tukey aprovecha la media cuadrática del error de todo el modelo ANOVA ($MS_{wg}$), utilizando una estimación de varianza más estable, precisa y robusta que la que se obtiene al usar únicamente los dos grupos de cada prueba t aislada.
+  2. **Mayor potencia por grados de libertad residuales:** Al utilizar el modelo global, Tukey trabaja con los $N - k = 85$ grados de libertad del diseño completo, en lugar de los $n_i + n_j - 2 \approx 42\text{--}44$ grados de libertad que utiliza cada prueba t independiente, lo que reduce el error estándar combinado y compensa en gran medida la penalización de evaluar la familia completa.
+  3. **Coherencia con el modelo lineal general:** Tukey deriva sus valores críticos a partir de la distribución del rango estudentizado considerando la correlación entre contrastes que comparten la varianza común, preservando la consistencia teórica con el ANOVA y garantizando intervalos de confianza simultáneos con una cobertura multivariada exacta del $100(1-\alpha)\%$.
+
+* **Réplica y resolución fundamentada del equipo:**  
+  Tras analizar los tres argumentos planteados por la IA, el equipo **mantiene su elección de las pruebas $t$ independientes con corrección de Holm**:
+  1. Si bien la estimación basada en $MS_{wg}$ con 85 grados de libertad es teóricamente más eficiente bajo perfecta homocedasticidad, el tamaño muestral de cada grupo en este estudio ($n \approx 21\text{--}23$) es suficiente para que las varianzas individuales sean estables. La ganancia en grados de libertad de 44 a 85 en la distribución t/q tendría un impacto pequeño en el resultado.
+  2. Por su parte, la prueba de Tukey obliga a pagar un "precio" severo: calcular su umbral crítico $Q_\alpha$ considerando una familia completa de $\binom{4}{2} = 6$ comparaciones simultáneas, haciendo calculos innecesarios por la pregunta de investigación (como 2018 vs. 2019 o 2018 vs. 2022).
+  3. El procedimiento de Holm permite delimitar estrictamente la familia a las comparaciones dirigidas contra el grupo de control (Solo 3 comparaciones). Al ordenar los valores p y aplicar un criterio secuencial escalonado ($\alpha/3$, luego $\alpha/2$, luego $\alpha$), resulta menos conservador en las comparaciones subsiguientes.
+  4. Por último, en los datos empíricos ambos métodos resultan concordantes: tanto con Holm ($p_{\text{Holm}} = 0,016$) como con Tukey ($p_{\text{adj}} = 0,013$) únicamente el invierno de 2022 muestra una diferencia estadísticamente significativa frente a 2020. No obstante, Holm realiza la prueba de forma más intuitiva y directa según el diseño planteado por el enunciado.
+
+## 7. Conclusión de la Pregunta 1
+
+1. **Resultado de la prueba ómnibus:**  
+   El análisis de varianza (ANOVA) para muestras independientes entregó un estadístico $F(3, 85) = 3,432$ con un valor $p = 0,021$. Como $p < 0,05$, se rechaza la hipótesis nula con un 95% de confianza. Se concluye que existen diferencias estadísticamente significativas en la concentración diaria promedio poblacional de MP2,5 en la comuna de Las Condes entre los cuatro inviernos evaluados. El tamaño del efecto generalizado obtenido fue $\eta_G^2 = 0,108$, lo que de acuerdo con las referencias de la lectura corresponde a un efecto de magnitud mediana.
+
+2. **Resultados del procedimiento post hoc (Holm):**  
+   Al examinar las comparaciones por pares con corrección de Holm frente al invierno de 2020:
+   * **Invierno 2022 vs. Invierno 2020:** Se encontró una diferencia estadísticamente significativa ($p_{\text{Holm}} = 0,016 < 0,05$). En el invierno de 2022 la concentración media diaria de MP2,5 fue $10,57\ \mu\text{g/m}^3\text{N}$ mayor que en el invierno de 2020.
+   * **Invierno 2018 vs. Invierno 2020:** La diferencia de $7,56\ \mu\text{g/m}^3\text{N}$ no resultó estadísticamente significativa tras el ajuste ($p_{\text{Holm}} = 0,113 > 0,05$).
+   * **Invierno 2019 vs. Invierno 2020:** La diferencia de $5,70\ \mu\text{g/m}^3\text{N}$ tampoco fue significativa ($p_{\text{Holm}} = 0,374 > 0,05$).
+
+3. **Conclusión final:**  
+   En términos ambientales, el invierno de 2020 (marcado por restricciones de movilidad) presentó concentraciones de MP2,5 significativamente menores únicamente al compararse con el invierno de 2022. No se encontró evidencia estadística suficiente para sostener que la concentración promedio de 2020 haya sido significativamente diferente a la de los inviernos prepandemia analizados (2018 y 2019).
+
+---
+
+# Pregunta 2
+En el invierno de 2022, ¿la concentración diaria promedio de MP2,5 fue la misma en las estaciones La Florida, Pudahuel y Quilicura?  
+Es un primer análisis exploratorio: interesa identificar qué pares de estaciones merecen un estudio más detallado, en el que se descartarán los falsos positivos.  
+Si filtraron bien los datos, deberían obtener:  
+La Florida, n = 23 y media 44,74;  
+Pudahuel, n = 23 y media 44,17;  
+Quilicura, n = 23 y media 45,00 [µg/m³N].  
+
+
+## 1. Selección y justificación de procedimientos
+
+### Procedimiento ómnibus
+* **Prueba elegida:** ANOVA de una vía para muestras correlacionadas/medidas repetidas.
+* **Justificación:** Se busca comparar la concentración diaria promedio poblacional de material particulado MP2,5 en tres estaciones de monitoreo ($k = 3$: La Florida, Pudahuel y Quilicura) durante el mismo período (invierno de 2022). Dado que en cada una de las 23 fechas seleccionadas se registra de manera simultánea la medición en las tres estaciones, las observaciones se encuentran naturalmente pareadas por día (`fecha`). Según lo mencionado en la lectura 6, cuando cada unidad de observación (en este caso, un día específico) es evaluada bajo todas las condiciones o niveles del factor, corresponde un diseño con muestras correlacionadas (medidas repetidas / bloques). Este diseño permite medir y aislar la variabilidad atmosférica y meteorológica común a cada día en Santiago, evaluando las diferencias entre estaciones con mayor precisión.
+
+### Procedimiento post hoc
+* **Prueba elegida:** Pruebas t pareadas por pares con control de la tasa de falsos descubrimientos (**FDR**) mediante el procedimiento de **Benjamini y Hochberg (BH)**, complementadas con la corrección de **Holm** y los intervalos de confianza corregidos por **Bonferroni**.
+* **Justificación:** Según la sección 9.9 de la lectura:
+  * La **prueba HSD de Tukey** no es adecuada para diseños con medidas repetidas en su forma convencional, ya que supone esfericidad global y la función `tukey_hsd()` no admite modelos con medidas repetidas.
+  * En su lugar, la lectura prescribe la aplicación de **pruebas $t$ pareadas por pares** (con `paired = TRUE` en `pairwise_t_test()`), donde cada par utiliza la varianza de sus propias diferencias, evitando asumir esfericidad.
+  * Respecto al criterio de ajuste, el enunciado menciona explícitamente: *"Es un primer análisis exploratorio: interesa identificar qué pares de estaciones merecen un estudio más detallado, en el que se descartarán los falsos positivos."* En etapas exploratorias, el objetivo principal es detectar posibles diferencias candidatas minimizando el riesgo de falsos negativos (errores tipo II), aceptando una proporción controlada de falsos positivos que luego serán descartados en investigaciones posteriores. Para este propósito, el procedimiento de **Benjamini y Hochberg (BH)** es la alternativa más adecuada y con mayor potencia estadística, pues controla el FDR en lugar del FWER. Siguiendo el Script 9.14 de la lectura, se calculan tanto el ajuste de Holm como el de Benjamini-Hochberg junto con intervalos de Bonferroni.
+
+## 2. Formulación de hipótesis
+
+Siguiendo el modelo formal para muestras correlacionadas presentado en la sección 9.2:
+
+Sea $\text{mp25}_X}$sub(i) la concentración de MP2,5 registrada en la estación X en el i-ésimo día de medición, $d_{X - Y}^{(i)} = \text{mp25}_X^{(i)} - \text{mp25}_Y}$sub(i) la diferencia entre las concentraciones de las estaciones X e y en ese mismo día, y $\mu_{d_{X - Y}}$ la media poblacional de dichas diferencias diarias para el invierno de 2022.
+
+### Hipótesis de la prueba ómnibus
+* $H_0$: En promedio, no hay diferencias en la concentración diaria de MP2,5 entre las estaciones de monitoreo para un mismo día en el invierno de 2022. Es decir, para todo par de estaciones $X, Y \in \{\text{La Florida}, \text{Pudahuel}, \text{Quilicura}\}$:
+  $$\mu_{d_{X - Y}} = 0$$
+* $H_a$: La media de las diferencias entre las concentraciones diarias que registran dos estaciones en un mismo día es distinta de cero para al menos un par en el invierno de 2022. Es decir:
+  $$\exists \, X, Y \in \{\text{La Florida}, \text{Pudahuel}, \text{Quilicura}\}, X \neq Y \mid \mu_{d_{X - Y}} \neq 0$$
+
+### Hipótesis de los contrastes post hoc (pruebas t pareadas para cada par)
+Para cada par de estaciones $X \neq Y$:
+* $H_0: \mu_{d_{X - Y}} = 0$
+* $H_a: \mu_{d_{X - Y}} \neq 0$
+
+## 3. Preparación y verificación de datos
+
+Siguiendo los Scripts 9.2, 9.4 y 9.5:
+
+```{r p2_filtrado}
+# Definición del nivel de significación
+alfa_p2 <- 0.05
+
+# Filtrado de datos para el invierno de 2022 y las estaciones requeridas
+datos_p2 <- datos |>
+  filter(invierno == 2022, estacion %in% c("La Florida", "Pudahuel", "Quilicura")) |>
+  mutate(
+    estacion = factor(estacion, levels = c("La Florida", "Pudahuel", "Quilicura")),
+    fecha = factor(fecha)
+  )
+
+# Resumen de tamaño, media y varianza por estación y totales (9.4)
+resumen_p2 <- datos_p2 |>
+  group_by(estacion) |>
+  summarise(n = n(), Media = mean(mp25), Varianza = var(mp25), Desv.Est = sd(mp25))
+
+total_p2 <- datos_p2 |>
+  summarise(estacion = "Total", n = n(), Media = mean(mp25), Varianza = var(mp25), Desv.Est = sd(mp25))
+
+resumen_p2 <- bind_rows(resumen_p2, total_p2) |>
+  mutate(across(c(Media, Varianza, Desv.Est), ~ num(., digits = 3)))
+
+print(resumen_p2)
+```
+
+Los valores obtenidos coinciden exactamente con los entregados como referencia en el enunciado:  
+* La Florida: $n = 23$, $\text{media} = 44,74$ $\mu\text{g/m}^3\text{N}$.  
+* Pudahuel: $n = 23$, $\text{media} = 44,17$ $\mu\text{g/m}^3\text{N}$.  
+* Quilicura: $n = 23$, $\text{media} = 45,00$ $\mu\text{g/m}^3\text{N}$.  
+
+A continuación, estructuramos los datos en formato ancho por fecha para obtener las diferencias de cada par, tal como indica el Script 9.5:
+
+```{r p2_diferencias}
+# Matriz en formato ancho: una fila por fecha con la medición en cada estación
+anchos_p2 <- datos_p2 |>
+  pivot_wider(id_cols = fecha, names_from = estacion, values_from = mp25)
+
+# Cálculo de las diferencias diarias para cada par
+diferencias_p2 <- anchos_p2 |>
+  transmute(
+    fecha,
+    `La Florida - Pudahuel` = `La Florida` - Pudahuel,
+    `La Florida - Quilicura` = `La Florida` - Quilicura,
+    `Pudahuel - Quilicura` = Pudahuel - Quilicura
+  ) |>
+  pivot_longer(-fecha, names_to = "Par", values_to = "Diferencia") |>
+  mutate(Par = factor(Par))
+
+# Resumen de las varianzas de las diferencias (Script 9.6)
+resumen_dif_p2 <- diferencias_p2 |>
+  group_by(Par) |>
+  summarise(
+    n = n(),
+    Media_Dif = mean(Diferencia),
+    Varianza_Dif = var(Diferencia)
+  ) |>
+  mutate(across(c(Media_Dif, Varianza_Dif), ~ num(., digits = 3)))
+
+print(resumen_dif_p2)
+```
+
+## 4. Verificación de condiciones
+Según lo que hemos , se deben evaluar las condiciones para un ANOVA con muestras correlacionadas:
+
+1. **Escala de intervalos iguales:** La concentración de material particulado MP2,5 se mide en microgramos por metro cúbico normalizado ($\mu\text{g/m}^3\text{N}$), la cual es una escala continua de razón.
+2. **Independencia entre bloques (días):** Las observaciones corresponden a 23 días seleccionados al azar durante el invierno de 2022, con separaciones de entre 4 y 7 días entre observaciones sucesivas, lo que previene la autocorrelación serial entre las fechas de medición.
+3. **Normalidad de las diferencias:** En el diseño correlacionado, la suposición de normalidad se evalúa sobre la diferencia entre las mediciones de cada par de tratamientos para una misma instancia (Script 9.5).
+
+```{r p2_normalidad}
+# Gráficos Q-Q para las diferencias de cada par (Script 9.5)
+g_qq_dif <- ggqqplot(
+  diferencias_p2, 
+  x = "Diferencia", 
+  facet.by = "Par",
+  color = "Par", 
+  palette = c("steelblue", "steelblue3", "steelblue4"),
+  xlab = "Cuantil teórico", 
+  ylab = "Cuantil observado"
+) +
+  rremove("legend")
+
+print(g_qq_dif)
+
+# Prueba formal de normalidad de Shapiro-Wilk para cada par de diferencias
+shapiro_dif_p2 <- diferencias_p2 |>
+  group_by(Par) |>
+  shapiro_test(Diferencia)
+
+print(shapiro_dif_p2)
+```
+
+En los gráficos Q-Q, todos los puntos se disponen muy próximos a la recta teórica y dentro de la banda de confianza para los tres pares. Asimismo, las pruebas de Shapiro-Wilk entregan valores p ampliamente superiores a 0,05 (p = 0,747 para La Florida - Pudahuel; p = 0,764 para La Florida - Quilicura; p = 0,640 para Pudahuel - Quilicura), confirmando que las diferencias siguen una distribución aproximadamente normal.
+
+4. **Esfericidad:**
+   * La esfericidad exige que las varianzas de las diferencias entre todos los pares posibles sean iguales.
+   * En la tabla de diferencias observamos varianzas muestrales de 244,984 (La Florida - Pudahuel), 72,383 (La Florida - Quilicura) y 102,514 (Pudahuel - Quilicura).
+   * La prueba de esfericidad de Mauchly (ejecutada internamente por `anova_test()`, Script 9.8) permite contrastar formalmente este supuesto.
+
+```{r p2_esfericidad}
+# Evaluación de esfericidad mediante anova_test() (Script 9.8)
+anova_cor_p2 <- anova_test(
+  data = datos_p2, 
+  dv = mp25, 
+  wid = fecha, 
+  within = estacion,
+  detailed = TRUE
+)
+
+# Mostrar prueba de esfericidad de Mauchly y correcciones (Script 9.8)
+cat("Prueba de esfericidad de Mauchly:\n")
+print(anova_cor_p2$`Mauchly's Test for Sphericity`)
+
+cat("\nFactores de corrección de esfericidad:\n")
+print(anova_cor_p2$`Sphericity Corrections`)
+```
+
+La prueba de Mauchly arroja un estadístico W = 0,421 con un valor p = 0,000115 < 0,05, por lo que se rechaza la hipótesis de esfericidad. Cuando el factor de corrección $\hat{\epsilon} < 0,75$, se recomienda aplicar la corrección de **Greenhouse-Geisser** ($\hat{\epsilon}_{\text{GG}} = 0,634$) sobre los grados de libertad del estadístico $F$.
+
+## 5. Aplicación de pruebas estadísticas
+
+### 5.1. Procedimiento ómnibus: ANOVA para muestras correlacionadas
+
+Se obtienen los resultados del ANOVA ajustado por esfericidad (Script 9.8):
+
+```{r p2_anova}
+# Tabla ANOVA con corrección de esfericidad (Script 9.8)
+cat("Tabla ANOVA con medidas repetidas:\n")
+print(get_anova_table(anova_cor_p2))
+```
+
+El análisis de varianza para muestras correlacionadas entrega un estadístico $F(1,27; 27,87) = 0,059$ con un valor $p = 0,865$ (aplicando la corrección de Greenhouse-Geisser). Dado que $p = 0,865 \gg 0,05$, **no se rechaza la hipótesis nula**. El tamaño del efecto generalizado es prácticamente nulo ($\eta_G^2 = 0,000532$).
+
+### 5.2. Procedimiento post hoc: Pruebas t pareadas por pares
+
+Metodológicamente, *"Si la prueba ómnibus no es significativa no se aplican procedimientos post hoc"*. Sin embargo, debido a que el problema solicita expresamente un análisis exploratorio para determinar si existen pares de estaciones que merezcan un estudio detallado, aplicamos las pruebas t pareadas por pares con corrección de Benjamini y Hochberg (BH), corrección de Holm e intervalos de confianza corregidos con Bonferroni, siguiendo estrictamente el Script 9.14:
+
+```{r p2_posthoc}
+# Número de comparaciones posibles (Script 9.14)
+m_p2 <- choose(nlevels(datos_p2[["estacion"]]), 2)
+
+# Comparación de pares con pruebas t pareadas, ajuste Holm y Benjamini-Hochberg
+pares_p2 <- datos_p2 |>
+  pairwise_t_test(
+    mp25 ~ estacion, 
+    paired = TRUE, 
+    p.adjust.method = "holm", 
+    detailed = TRUE,
+    conf.level = 1 - alfa_p2 / m_p2
+  ) |>
+  mutate(p.BH = p.adjust(p, method = "BH")) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high, p, p.Holm = p.adj, p.BH) |>
+  mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm, p.BH), ~ num(., digits = 3)))
+
+cat("Pruebas t pareadas por pares:\n")
+print(pares_p2, width = Inf)
+```
+
+### 5.3. Visualización de las diferencias con intervalos de confianza de Bonferroni
+
+Siguiendo el Script 9.15, graficamos la media de la diferencia de cada par junto con su intervalo de confianza al $100(1 - \alpha/m)\% = 98,33\%$:
+
+```{r p2_grafico_diferencias}
+# Gráfico de las diferencias con intervalos de confianza de Bonferroni (Script 9.15)
+g_dif_p2 <- ggerrorplot(
+  diferencias_p2, 
+  x = "Par", 
+  y = "Diferencia", 
+  desc_stat = "mean_ci",
+  ci = 1 - alfa_p2 / m_p2, 
+  color = "steelblue",
+  ylab = "Diferencia diaria de MP2,5 [µg/m³N]",
+  xlab = "Pares de estaciones"
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "firebrick") +
+  theme_pubr()
+
+print(g_dif_p2)
+```
+
+
+## 6. Conclusión de la Pregunta 2
+
+EL análisis de la varianza para muestras correlacionadas nos entrego un estadístico de F= 0.059 con valor p=0,865. Debido a que el valor de P es menor a 0.05 podemos decir que no se rechaza la hipótesis nula con un 95% de confianza. Por lo tanto, se concluye que no existen diferencias significactivas en la concentración diaria promedio de MP2,5 entre las estaciones durante el invierno del 2022. 
+
+
+El análisis de post hoc por pruebas pareadas, en donde analizamos la diferencia entre las comunas, nos entrego como resultado que la diferencia media entre La Florida y Pudahuel fue de apenas 0.565 $ug/m^{3}$, en cuanto a La Florida y Quilicura nos entrego una diferencia media de -0.261 $ ug/m^{3}$ y Pudahuel vs Quilicura nos entrega una diferencia de -0.826 $ ug/m^{3}$. Por lo que podemos concluri que estadísticamente la concentración diario promedio de MP2.5 fue la misma para las tres estaciones de monitoreo que fueron evaluadas. Es por esto que ningún par de estaciones necesita un análisis más detallado puesto que las diferencias fueron mínimas.

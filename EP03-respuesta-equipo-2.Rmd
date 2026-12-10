@@ -1,0 +1,269 @@
+---
+title: "EP03-respuesta-equipo-2.Rmd"
+author: "-"
+date: "2026-12-11"
+output: html_document
+---
+
+## Contexto
+
+Hasta ahora hemos usado las pruebas de hipótesis para decidir, con datos ya recogidos, si estos contradicen un valor hipotético de un parámetro. Pero cuando nos toca diseñar el estudio, antes de recoger los datos, la pregunta es otra: qué tan probable es que la prueba se equivoque, y cuántos datos hacen falta para que detecte una diferencia que nos importa, sin gastar más de lo necesario.
+
+## La situación
+Una exportadora compra cerezas a dos huertos, uno con riego tradicional y otro con riego tecnificado. Por los registros de temporadas anteriores, se sabe que el calibre (el diámetro) de las cerezas sigue una distribución normal con una desviación estándar de 2 mm. El jefe de calidad quiere comprobar que el calibre medio es de 28 mm, y para eso va a medir 100 cerezas, 50 de cada huerto. Además, cree que el huerto tecnificado tiene más cerezas de calibre exportable que el tradicional.
+
+## Preguntas
+
+#### Pregunta 1 
+El jefe de calidad está seguro de que el calibre medio no puede ser menor que 28 mm, y rechazará que es 28 mm si la media de la muestra es mayor que 28,33 mm. 
+
+Supongan que el verdadero calibre medio es 28,4 mm. Hagan un gráfico con las dos distribuciones muestrales, la hipotética y la verdadera, y marquen y calculen α y β. ¿Qué significa, para la exportadora, cometer un error de tipo II en este caso?
+
+
+Como el jefe de calidad considera que el calibre medio no puede ser menor que 28 mm y rechazará que es 28 mm si la media de la muestra es mayor que 28,33 mm, corresponde a una prueba unilateral de cola superior. A partir de lo anterior, definimos la hipótesis nula y alternativa.
+
+$H_0$ = El calibre medio es igual a 28 mm ($\mu$= 28 mm)
+$H_a$ = El calibre medio es mayor a 28 mm ($\mu$> 28 mm)
+
+
+```{r }
+library(ggplot2)
+library(ggpubr)
+
+# Para responder la pregunta tenemos: 
+
+n <- 100 #son 100 cerezas
+sigma <- 2 # desviación estándar
+media_nula <- 28
+media_verdadera <- 28.4 
+valor_critico <- 28.33          
+SE <- sigma / sqrt(n) #error estándar 
+
+#A partir de esos datos graficamos:
+
+g_x_limites <- media_nula + c(-4, 7) * SE
+
+g <- ggplot() + xlim(g_x_limites)
+g <- g + labs(x = "Calibre medio muestral [mm]", y = "Densidad")
+g <- g + labs(title = "Distribución muestral de las medias")
+g <- g + theme_pubr()
+
+# gráficamos la distribución de la hipótesis nula 
+dist_0 <- stat_function(fun = dnorm, geom = "area",
+                        args = list(mean = media_nula, sd = SE),
+                        colour = "steelblue", fill = "steelblue", alpha = 0.1)
+
+# gráficamos la distribución muestral verdadera
+dist_v <- stat_function(fun = dnorm, geom = "area",
+                        args = list(mean = media_verdadera, sd = SE),
+                        colour = "steelblue1", fill = "steelblue1", alpha = 0.1)
+
+g <- g + dist_0 + dist_v
+g <- g + geom_vline(xintercept = media_nula, colour = "steelblue")
+g <- g + geom_vline(xintercept = media_verdadera, colour = "steelblue1")
+g <- g + geom_vline(xintercept = valor_critico, linetype = "dashed")
+
+
+# alfa: región de rechazo bajo la hipótesis nula (cola superior)
+g <- g + stat_function(fun = dnorm, geom = "area",
+                       args = list(mean = media_nula, sd = SE),
+                       xlim = c(valor_critico, g_x_limites[2]),
+                       fill = "steelblue", alpha = 0.6)
+
+
+# beta: región de no rechazo bajo la verdadera distribución
+g <- g + stat_function(fun = dnorm, geom = "area",
+                       args = list(mean = media_verdadera, sd = SE),
+                       xlim = c(g_x_limites[1], valor_critico),
+                       fill = "steelblue1", alpha = 0.4)
+
+# Etiquetas
+g <- g +
+  annotate("text", x = 28.52, y = 0.35,
+           label = "alpha", parse = TRUE) +
+  annotate("text", x = 28.15, y = 0.45,
+           label = "beta", parse = TRUE) +
+  annotate("text", x = 28.33, y = 2,
+           label = "28,33", hjust = -0.1)
+
+print(g)
+
+# cálculo de alfa, beta y poder
+alfa <- pnorm(valor_critico, mean = media_nula, sd = SE, lower.tail = FALSE)
+beta <- pnorm(
+  valor_critico,
+  mean = media_verdadera,
+  sd = SE,
+  lower.tail = TRUE
+)
+
+cat("Alfa =", alfa, "\n")
+cat("Beta =", beta, "\n")
+
+
+```
+Del gráfico podemos observar que $\alpha$ es el área derecha de 28,33 (valor crítico) bajo la distribución muestral nula centrada en 28 mm, mientras que $\beta$ corresponde al área a la izquierda de 28,33 (valor crítico) bajo la distribución muestral verdadera. 
+
+R entrego los resultado de $\alpha$ = 0.0495, es decir, existe un 4,95% de probabilidad de rechazar la hipótesis nula cuando la media verdadera es de 28 mm (cometer error tipo I). En cambio. Por otra parte, $\beta$ = 0.363, por lo que existe aproximadamente un 36% de probabilidad de cometer error tipo II. Cometer un error tipo II, significa no rechazar la hipótesis nula ($H_0$) cuando en realidad es falsa.Aplicado al contexto, cometer un error tipo II ocurriría si el verdadero calibre medio es de 28,4 mm pero la muestra (debido a la variabilidad del muestreo) entrega un media menor o igual a 28,33 mm. Esto implicaría que el jefe de calidad no rechace la hipótesis nula ($H_0$), a pesar que la media verdadera es superior a 28 mm. 
+
+#### Pregunta 2
+
+Hagan el gráfico del poder de esta prueba suponiendo que el verdadero calibre medio puede ir de 27,6 a 28,8 mm. ¿Cuánto vale el poder cuando el calibre medio es exactamente 28 mm? ¿Por qué?
+
+Del enunciado se sabe que la desviación estándar de la muestra es 2 mm y con una distribución normal, para calcular el valor del poder cuando el calibre medio es 28 mm se toma el límite crítico (punto_critico) y que el tamaño de la muestra son 100 cerezas:
+
+```{r}
+sigma <- 2.0               # desviación estándar (mm)
+punto_critico <- 28.33     # límite crítico (mm)
+media_nula = 28.0          # media nula (mm)
+n <- 100                   # tamaño muestral
+
+# error estándar de la media
+se <- sigma / sqrt(n)
+```
+
+Luego, como se asegura que el calibre medio no puede ser menor que 28mm, para calcular el poder solo es necesario utilizar pnorm para calcular el área que corresponde a la probabilidad de rechazar correctamente H0 cuando es falsa, es decir, la probabilidad de que el calibre sea mayor a 28,33 y se rechaza correctamente (cola derecha se obtiene con lower.tail = FALSE):
+
+```{r}
+poder <- pnorm(punto_critico, mean = media_nula, sd = se, lower.tail = FALSE) # Se cambia la función que calculaba ambas colas pues solo es necesario calcular la cola derecha
+cat("Poder estadístico calculado cuando el calibre medio es exactamente 28mm con pnorm:", poder, "\n")
+```
+
+Se obtiene que el poder cuando el calibre medio es exactamnte 28 mm es aproximadamente ~0,05 que coincide con el valor de significancia alfa, esto sucede pues al ser el calibre medio 28 mm igual a la hipótesis nula lo que implica que esta es verdadera, y el poder evalúa la probabilidad de rechazar la hipótesis nula que a medida que la media verdadera se aproxima al valor nulo la probabilidad de caer en la región de rechazo se vuelve igual al nivel de significancia de la prueba (alfa = 0,05).
+
+Ahora se procede a realizar el gráfico de poder de esta prueba suponiendo que el verdadero calibre medio puede ir de 27,6 mm a 28,8 mm:
+```{r, warning=FALSE}
+library(ggpubr)
+library(pwr)
+
+sigma <- 2.0               # desviación estándar (mm)
+punto_critico <- 28.33     # límite crítico (mm)
+media_nula = 28.0          # media nula (mm)
+n <- 100                   # tamaño muestral
+
+# error estándar de la media
+se <- sigma / sqrt(n)
+
+alfa <- pnorm(punto_critico, mean = media_nula, sd = se, lower.tail = FALSE) # se deja alfa exacto según la regla de decisión
+
+medias_verdaderas <- seq(27.6, 28.8, by = 0.005)
+deltas <- medias_verdaderas - media_nula
+deltas_normalizados <- deltas / sigma
+
+f_pzg <- function(x) pwr.norm.test(x, n = n, sig.level = alfa, alternative = "greater")[["power"]]
+
+poder_valores <- sapply(deltas_normalizados, f_pzg)
+
+datos_poder <- data.frame(
+  media_final = medias_verdaderas,
+  poder_final = poder_valores
+)
+
+g <- ggline(datos_poder, 
+            x = "media_final", 
+            y = "poder_final", 
+            plot_type = "l", 
+            numeric.x.axis = TRUE, 
+            title = "Relación entre poder y tamaño del efecto", 
+            xlab = "Calibre medio [mm]", 
+            ylab = "Poder",
+            color = "steelblue")
+
+print(g)
+```
+
+#### Pregunta 3
+Si el verdadero calibre medio fuera 28,4 mm, ¿cuántas cerezas habría que medir para tener un poder de 0,75 con α = 0,05?
+
+```{r pregunta 3}
+library(pwr)
+
+# Definir los valores de las hipótesis y parámetros del estudio
+alfa <- 0.05
+poder <- 0.75
+media_nula <- 28
+media_verdadera <- 28.4
+sigma <- 2
+
+# Calcular tamaño del efecto (normalizado por sigma)
+delta <- media_verdadera - media_nula
+delta_normalizado <- delta / sigma
+
+# Calcular y mostrar el tamaño de la muestra requerida
+factores <- pwr.norm.test(d = delta_normalizado, sig.level = alfa, 
+                          power = poder, alternative = "greater")
+print(factores)
+
+cat("Número total de cerezas requeridas:", ceiling(factores[["n"]]), "\n")
+```
+
+Siguiendo el cálculo utilizando `pwr.norm.test` para una prueba Z unilateral (`alternative = "greater"`), se obtiene un valor de $n \approx 134,4838$. Posteriormente al redondear, se concluye que se deben medir $135$ cerezas para alcanzar un poder estadístico de $0,75$ con nivel de significación de $\alpha = 0,05$.
+
+#### Pregunta 4
+El jefe de calidad cree que alrededor del 95 % de las cerezas del huerto tecnificado son de calibre exportable, contra el 88 % del tradicional. Supongan que las cerezas de la pregunta 3 se reparten en partes iguales entre los dos huertos. ¿Alcanza esa muestra para detectar la diferencia que el jefe de calidad cree que hay entre los huertos, con el mismo nivel de significación (0,05) y un poder de al menos 0,8? Si no alcanza, ¿cuántas cerezas de cada huerto harían falta?
+
+De la pregunta podemos identificar que tenemos dos proporciones,se espera que el 95% de las cerezas del huerto tecnificado sean de calibre exportable, frente al 88% de las cerezas del huerto tradicional. Además, tenemos una muestra de 135 datos, un nivel de significación de $\alpha$=0.05 y un poder minimo deseado de 0.80. 
+Dado que el jefe cree que el huerto tecnificado tiene una proporción mayor de cerezas de calibre exportable, corresponde realizar una prueba unilateral. 
+
+Escribimos las hipótesis, donde $p_T$ es la proporción del huerto  tecnificado y $p_R$ es la proporción del huerto tradicional: 
+
+$H_0$ = El porcentaje de cerezas de calibre exportable es el mismo para las cerezas del huerto tecnificado y del huerto tradicional. ($H_0:p_T=p_R$)
+
+$H_a$ = El porcentaje de cerezas de calibre exportable es mayor en un huerto tecnificado que en un huerto tradicional. ( $H_A:p_T>p_R$)
+
+Se nos pregunta si la muestra nos alcanza para detectar la diferencia que el jefe de calidad cree que hay entre los huertos. 
+
+Primero calcularemos el tamaño del efecto esperado con la medida h de Cohen
+```{r }
+library(pwr)
+
+# proporciones que se espera obtener
+p_tecnificado <- 0.95
+p_tradicional <- 0.88
+
+#h de Cohen
+h <- ES.h(p_tecnificado, p_tradicional)
+h
+
+```
+El tamaño del efecto es de h= 0.256
+
+Ahora, calcularemos el poder de la muestra disponible con la función "pwr.2p.test".En la lectura del curso se explica que al dejar uno de los factores como desconocido, R calcula ese factor a partir de los restantes. Agregamos los datos que ya tenemos como h(tamaño del efecto), tamaño de la muestra y sig.level (el nivel de significación). 
+```{r }
+# Nivel de significación
+alfa <- 0.05
+
+poder <- pwr.2p.test(
+  h = h,
+  n= 135, # tamaño de la muestra 
+  sig.level = alfa,
+  alternative = "greater"
+)
+
+poder
+
+```
+Vemos que el poder obtenido es de 0.678, siendo menor que el mínimo solicitado de 0.8. Por lo que, la muestra actual de 135 cerezas por huerto no es suficiente para detectar la diferencia que el jefe de calidad quiere encontrar.
+
+Por lo tanto, debemos calcular el número de observaciones necesario para cumplir con el poder mínimo deseado de 0.80. Para encontrar el tamaño necesario de la muestra aplicaremos la misma función "pwr.2p.test". 
+
+```{r }
+# Nivel de significación
+alfa <- 0.05
+
+# Tamaño necesario para obtener poder = 0.80
+tamano_necesario <- pwr.2p.test(
+  h = h,
+  power = 0.80,
+  sig.level = alfa,
+  alternative = "greater"
+)
+
+tamano_necesario
+
+ceiling(tamano_necesario$n)
+
+```
+
+La función entrego el tamaño necesario como n= 189. Entonces para que se pueda detectar una diferencia de 95% y de 88% entre las propociones, se necesitan al menos 189 cerezas por cada huerto para cumplir con el poder mínimo de 0.80 con un nivel de significancia de 0.05.
+

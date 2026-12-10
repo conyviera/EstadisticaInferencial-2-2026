@@ -1,0 +1,398 @@
+---
+title: "EP04-respuesta-equipo-02.Rmd"
+author: "-"
+date: "17/10/2026"
+output: html_document
+---
+
+# Librerías
+
+```{r librerias, message=FALSE, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(rcompanion)
+library(RVAideMemoire)
+```
+
+# Contexto
+Hasta ahora hemos inferido sobre medias y proporciones con pruebas que se apoyan en el modelo normal. Pero muchas veces la variable que nos interesa es categórica (aceptar o rechazar, una especie, un medio de pago) y lo que tenemos son frecuencias, a veces muy pocas, o datos de un mismo caso medidos más de una vez.
+
+Para eso sirven las pruebas de la lectura 5: la prueba exacta de Fisher, la de McNemar, las pruebas chi-cuadrado y la Q de Cochran. Cuál corresponde depende de cómo se recogieron los datos y de cuántos son, y cada una tiene sus condiciones.
+
+# Problema 1:
+Un estudio reciente reveló que muchos espectadores y espectadoras experimentan niveles elevados de estrés antes de ver películas de suspenso. Para abordar este problema, un estudio piloto implementó un nuevo programa de preestreno diseñado para reducir el estrés y mejorar la experiencia de la audiencia. Para evaluar la efectividad de este programa, se reclutó a un grupo de 40 personas a quienes se les midió el nivel de estrés (alto o bajo) antes y después de participar en el programa de preestreno. Los resultados se presentan a continuación:
+
+8 personas no mostraron estrés ni antes ni después.
+14 personas que inicialmente estaban estresados dejaron de estarlo.
+18 personas mantuvieron un elevado nivel de estrés.
+
+¿Qué se puede concluir acerca de la efectividad del nuevo programa de preestreno para reducir el estrés en las espectadoras y los espectadores de películas de suspenso?
+
+
+## Selección y justificación de la prueba
+Para responder esta pregunta, la prueba estadística que resulta más adecuada es la prueba de McNemar. Dado que en el contexto podemos ver que son dos muestras apareadas, es decir, las mediciones se realizaron en el mismo grupo de personas y en dos momentos distintos (en este caso, antes y despues de la pelicula). También se tiene una variable de interés (nivel de estres) que corresponde a una variable cualitativa dicotómica con dos niveles: "Alto" y "Bajo".
+
+La muestra cumple con las condiciones necesarias para realizar la prueba, ya que los datos de la muestra son independientes entre sí, la variable es dicotómica y se tiene un tamaño suficiente para ver los cambios. 
+
+## Formulación de hipótesis
+Plantearemos la hipótesis a contrastar, donde $p_{antes}$ es la proporción poblacional de estrés antes de la pelicula y $p_{despues}$ es la proporción poblacional de estrés despues de la pelicula: 
+  
+ $H_0$ = En la población de espectadoras y espectadores de películas de suspenso, la proporción de personas que reducen su estrés tras el preestreno es igual a la proporción de personas que lo aumentan ($H_0:p_{antes}=p_{despues}$)
+
+ $H_a$ = En la población de espectadoras y espectadores de películas de suspenso, la proporción de personas que reducen su estrés difiere de la proporción de personas que lo aumentan ( $H_A:p_{antes} < p_{despues}$)
+## Desarrollo
+
+```{r}
+# Definir el nivel de significación
+alfa <- 0.05
+
+#Realizamos la tabla de contingencia
+matriz_estres <- matrix(c(18, 14, 0, 8),
+                        nrow = 2, byrow = TRUE,
+                        dimnames = list(Antes = c("Estrés Alto", "Estrés Bajo"),
+                                        Despues = c("Estrés Alto", "Estrés Bajo")))
+
+# Mostrar la tabla de contingencia
+cat("Tabla de contingencia:\n")
+print(matriz_estres)
+
+# Verificar cantidad de cambios (celdas discordantes b y c)
+b <- matriz_estres[1, 2]  # Alto -> Bajo = 14
+c_val <- matriz_estres[2, 1]  # Bajo -> Alto = 0
+cat("\nCambios de Alto a Bajo (b):", b, "\n")
+cat("Cambios de Bajo a Alto (c):", c_val, "\n")
+cat("Total de cambios (b + c):", b + c_val, "\n")
+cat("¿b + c > 10?:", b + c_val > 10, "\n")
+```
+
+```{r}
+# Aplicar la prueba de McNemar sin corrección de continuidad
+prueba_1 <- mcnemar.test(matriz_estres, correct = FALSE)
+
+cat("Resultado de la prueba de McNemar:\n")
+print(prueba_1)
+```
+
+## Conclusión
+
+Con un nivel de significación $\alpha = 0{,}05$, la prueba de McNemar arroja un valor $p$ muy pequeño ($p < 0{,}001$), por lo que se rechaza la hipótesis nula. En consecuencia, con un nivel de significación de 0,05, hay evidencia suficiente para concluir que existe un cambio significativo en las proporciones de estrés antes y después del programa de preestreno. Dado que las 14 personas que cambiaron lo hicieron de estrés alto a bajo (y ninguna en sentido contrario), hay evidencia de que el programa de preestreno es efectivo para reducir el estrés en las espectadoras y los espectadores de películas de suspenso.
+
+No corresponde un procedimiento post hoc, ya que la prueba de McNemar compara exactamente dos mediciones y no es una prueba ómnibus.
+
+---
+
+# Problema 2
+En un evento deportivo, las y los participantes tienen la opción de inscribirse en una carrera de velocidad o en una carrera de resistencia. Después de la inscripción, se sabe que, de los 11 hombres y 15 mujeres que participaron, 8 hombres eligen inscribirse en la carrera de velocidad y 12 mujeres prefieren la carrera de resistencia.
+¿Tiene relación el sexo de las personas que participan del evento deportivo e inscribirse en la carrera de velocidad o en la carrera de resistencia?
+
+## Selección y justificación de la prueba
+
+Tenemos la variable sexo (hombre/mujer) y la variable tipo de carrera (resistencia/velocidad) que corresponden a variables categóricas dicotómicas, generando una tabla de 2x2.EL tamaño de la muestra es pequeño ( 26 datos) y también sabemos que las muestras de los hombres y mujeres son independientes entre sí. A partir de lo anterior, la prueba más adecuada para responder es la prueba exacra de Fisher. 
+
+
+## Verificación de condiciones
+Las condiciones para la prueba exacta de fisher son: 
+
+1. Se realiza el cruce de dos variables binarias en una tabla de 2x2: En este caso la variable sexo(hombre y mujer) y la variable tipo de carrera (resistencia / velocidad) cumplen.
+2. Las observaciones deben ser independientes entre sí: según lo entegado en el enunciado podemos intuir que la elección de una persona no influye en la otra, por lo que cumpliría la independencia.
+3. La muestra debe ser pequeña y con frecuencias esperadas. Para verificar esta condición realizaremos lo siguiente: 
+
+```{r}
+# Construimos la tabla de contingencia
+
+tabla_deporte <- matrix(c(8, 3, 3, 12),
+                        nrow = 2, byrow = TRUE,
+                        dimnames = list(Sexo = c("Hombre", "Mujer"),
+                                        Carrera = c("Velocidad", "Resistencia")))
+
+cat("Tabla de contingencia:\n")
+print(tabla_deporte)
+
+# Calculamos las frecuencias
+sumas_filas <- apply(tabla_deporte, 1, sum)
+sumas_columnas <- apply(tabla_deporte, 2, sum)
+suma_total <- sum(tabla_deporte)
+esperadas <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+
+cat("\nFrecuencias esperadas:\n")
+print(round(esperadas, 1))
+
+# Verificar si hay frecuencias esperadas menores a 5
+cat("\nFrecuencias esperadas bajo 5:", sum(esperadas < 5), "\n")
+```
+
+Como se puede observar, al menos una frecuencia esperada es menor a 5, lo que confirma que no se cumplen las condiciones para la prueba chi-cuadrado de Pearson. Por lo tanto, la prueba exacta de Fisher es la apropiada.
+
+## Formulación de hipótesis
+
+Plantearemos la hipótesis a contrastar: 
+
+$H_0$: El sexo de las personas participantes en el evento deportivo es independiente de su elección entre carrera de velocidad o de resistencia (no hay asociación).
+
+$H_A$: El sexo de las personas participantes en el evento deportivo está relacionado con su elección entre carrera de velocidad o de resistencia (existe asociación).
+
+## Desarrollo
+
+```{r}
+# Aplicamos la prueba exacta de Fisher
+prueba_fisher <- fisher.test(tabla_deporte)
+
+cat("Resultado de la prueba exacta de Fisher:\n")
+print(prueba_fisher)
+```
+
+## Conclusión
+
+Tiene relación el sexo de las personas que participan del evento deportivo e inscribirse en la carrera de velocidad o en la carrera de resistencia?
+
+La prueba exacta de Fisher nos entrego como resultado un valor $p = 0.0149$, el cual es menor al nivel de significación elegido de $\alpha = 0.05$. Por lo tanto, rechazamos la hipótesis nula ya que no existe evidencia significativa para decir que el sexo de las personas que participan del evento deportivo tiene relación con la elección entre la carrera de velocidad o de resistencia. Dado que no es una prueba ómnibus no corresponde realizar post hoc.
+
+---
+
+# Problema 3
+Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas.
+¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+Indicación: obtengan la muestra de 50 personas del archivo "EP04 Datos.csv", que se adjunta a esta tarea, usando la semilla 119.
+
+## Selección y justificación de la prueba
+
+
+Según lo visto en la lectura la prueba más adecuada es la Q de Cochran ya que el tipo de variable de respuesta es dicotómica: aceptación o rechazo A/R en cada estrategia, la variable independiente categórica es categorica en 3 niveles y las muestras son pareadas a las mismas personas.
+También se puede concluir que al haber tres estrategias, la prueba Q de Cochran es la extensión apropiada de la prueba de McNemar. 
+
+
+## Verificación de condiciones
+
+
+1. La variable de respuesta es dicotómica: A/R.
+2. La variable independiente es categórica: Las tres divisiones son los niveles de la variable independiente. 
+3. Los bloques son independientes entre sí: Suponiendo que las personas fueron seleccionadas al azar y que las respuesta de una no influyen en la de otra, siendo independientes. La muestra de 50 personas es un porcentaje pequeño de la población.
+4.  Tamaño de la muestra suficientemente grande: Según la lectura, se requiere que $n \cdot k \geq 24$, donde $n$ es el número de bloques y $k$ es la cantidad de tratamientos. En nuestro caso, $n = 50$ y $k = 3$, por lo que $n \cdot k = 150 \geq 24$.
+
+```{r}
+# Cargar los datos
+datos_completos <- read.csv2("EP04 Datos.csv")
+
+# Fijar la semilla y obtener muestra 
+set.seed(119)
+muestra_indices <- sample(1:nrow(datos_completos), 50)
+muestra <- datos_completos[muestra_indices, ]
+
+# Mostrar las primeras filas de la muestra
+cat("Primeras filas de la muestra:\n")
+head(muestra)
+
+# Verificar la condición de tamaño de la muestra 
+n_bloques <- nrow(muestra)
+k_tratamientos <- 3
+N_total <- n_bloques * k_tratamientos
+minimo_tamaño_muestra <- 24
+
+cat("\nVerificación de condiciones:\n")
+cat("n (bloques) =", n_bloques, "\n")
+cat("k (tratamientos) =", k_tratamientos, "\n")
+cat("n * k =", N_total, " ")
+cat(ifelse(N_total >= minimo_tamaño_muestra, ">= ", "< "))
+cat(minimo_tamaño_muestra, "\n")
+```
+
+## Formulación de hipótesis
+
+Siguiendo las hipótesis genéricas de la prueba Q de Cochran de la Lectura 5 (sección 8.5):
+
+$H_0$: La proporción de aceptación es la misma para las tres estrategias publicitarias.
+
+$H_A$: La proporción de aceptación es distinta para al menos una de las tres estrategias publicitarias.
+
+## Desarrollo
+
+```{r}
+# Transformar los datos a formato largo (basado en script 8.8 de la Lectura 5)
+# Primero, codificar A = 1, R = 0
+muestra_codificada <- muestra
+muestra_codificada$estrategia_1 <- ifelse(muestra$estrategia_1 == "A", 1, 0)
+muestra_codificada$estrategia_2 <- ifelse(muestra$estrategia_2 == "A", 1, 0)
+muestra_codificada$estrategia_3 <- ifelse(muestra$estrategia_3 == "A", 1, 0)
+
+# Llevar la matriz de datos a formato largo (basado en script 8.8, líneas 14-17)
+datos_largos <- muestra_codificada |>
+  pivot_longer(c("estrategia_1", "estrategia_2", "estrategia_3"),
+               names_to = "estrategia", values_to = "resultado") |>
+  mutate_at(c("id", "estrategia"), as.factor)
+
+# Definir el nivel de significación
+alfa <- 0.05
+
+# Aplicar la prueba Q de Cochran (basado en script 8.8, líneas 25-26)
+prueba_qc <- cochran.qtest(resultado ~ estrategia | id,
+                           data = datos_largos, alpha = alfa)
+
+cat("Prueba ómnibus:\n")
+cat("Tamaño de la muestra:", N_total, " ")
+cat(ifelse(N_total >= minimo_tamaño_muestra, ">= ", "< "))
+cat(minimo_tamaño_muestra, "\n")
+cat("\nResultado de la prueba Q de Cochran:\n")
+print(prueba_qc)
+```
+
+```{r}
+# Procedimiento post hoc si corresponde (basado en script 8.9 de la Lectura 5)
+# Siguiendo la recomendación de la Lectura 5 (sección 8.5):
+# "la prueba post hoc más utilizada es la prueba de McNemar"
+# Se usa el ajuste de Holm (Lectura 5, sección 8.3)
+
+if(prueba_qc[["p.value"]] < alfa)
+{
+  cat("Procedimiento post-hoc:\n")
+  
+  # Aplicar procedimiento post-hoc con corrección de Holm
+  # (basado en script 8.9, líneas 42-44)
+  post_hoc <- pairwiseMcnemar(resultado ~ estrategia | id,
+                              data = datos_largos,
+                              test = "mcnemar", correct = FALSE,
+                              method = "holm")
+  
+  cat("\nProcedimiento post-hoc con ajuste de Holm:\n")
+  print(post_hoc)
+} else {
+  cat("No se rechaza la hipótesis nula, por lo tanto no corresponde\n")
+  cat("realizar un procedimiento post hoc.\n")
+}
+```
+
+## Conclusión
+La prueba Q de Cochran da un estadístico Q = 18,59 ($df = 2$) con un valor $p = 9,21 * 10**-5 (p < 0,001$, lo que rechaza la hipótesis nula. Entonces se puede decir que existe evidencia para afirmar que las proporciones de aceptación difieren entre al menos dos de las estrategias publicitarias evaluadas.
+---
+
+# Problema 4
+Un supermercado está interesado en determinar si la distribución de la clientela que prefieren pagar con diferentes métodos de pago es la misma en dos sucursales que están ubicadas en zonas de la ciudad con situación socioeconómica dispares (sucursal LC3 y sucursal LP2). Durante una semana, se registró el método de pago de 30 compras de cada sucursal, elegidas al azar entre todas las de la semana. En 22 compras se pagó con efectivo, 4 con tarjeta de crédito y 4 con tarjeta de débito en la sucursal LC3, mientras que en 8 compras se pagó con efectivo, 13 con tarjeta de crédito y 9 con tarjeta de débito en la sucursal LP2.
+¿Existe evidencia de que la proporción de clientes y clientas que prefieren pagar con diferentes métodos de pago sea la misma en ambas sucursales?
+
+El estudio busca determinar si dos poblaciones distintas (compras en la sucursal LC3 y LP2, que representan la variable dicotómica) presentan las mismas proporciones en los diferentes niveles de una variable categórica de tres (métodos de pago: efectivo y tarjetas de crédito/débito). 
+ De acuerdo con lo visto de la lectura, la prueba adecuada es la de chi-cuadrado de homogeneidad. 
+
+## Verificación de condiciones:
+Independencia:  Las 30 compras de cada sucursal fueron elegidas al azar y representan menos del 10% del total de compras semanales de un supermercado. También, cada compra se registraría de manera única de la tabla de contingencia.
+Frecuencias: Debe haber a lo menos 5 observaciones esperadas en cada grupo.
+
+```{r}
+# Crear la tabla de contingencia (basado en script 8.2 de la Lectura 5)
+LC3 <- c(22, 4, 4)
+LP2 <- c(8, 13, 9)
+tabla_pago <- as.table(rbind(LC3, LP2))
+dimnames(tabla_pago) <- list(sucursal = c("LC3", "LP2"),
+                              metodo = c("Efectivo", "Tarjeta crédito", "Tarjeta débito"))
+
+# Definir condiciones y el nivel de significación
+minima_frec_esperada <- 5
+alfa <- 0.05
+
+# Obtener las frecuencias esperadas
+sumas_filas <- apply(tabla_pago, 1, sum)
+sumas_columnas <- apply(tabla_pago, 2, sum)
+suma_total <- sum(tabla_pago)
+esperadas <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+
+# Mostrar las frecuencias esperadas y si hay grupos que no cumplen con el mínimo
+cat("Tabla de contingencia:\n")
+print(tabla_pago)
+cat("\nFrecuencias esperadas bajo", minima_frec_esperada)
+cat(":", sum(esperadas < minima_frec_esperada), "\n")
+
+# Mostrar las frecuencias esperadas
+cat("\nFrecuencias esperadas:\n")
+print(round(esperadas, 1))
+
+```
+
+Todas las frecuencias esperadas son mayores o iguales a 5, cumpliendo las condiciones para aplicar la prueba chi-cuadrado de homogeneidad.
+
+Plantearemos la hipótesis a contrastar, donde $p_{LC3}$ es la proporción de la sucursal LC3 y $p_{LP2}$ es la proporción de la sucursal LP2 : 
+
+ $H_0$: Las clientelas de las sucursales LC3 y LP2 tienen las mismas proporciones de preferencia en cada uno de los métodos de pago. ($H_0:p_{LC3}=p_{LP2}$)
+ 
+$H_A$: En al menos un método de pago, la proporción de preferencias es distinta entre la sucursales LC3 y LP2. ($H_0:p_{LC3} \neq p_{LP2}$)
+
+## Desarrollo
+
+```{r}
+# Realizar la prueba chi-cuadrado de homogeneidad
+prueba_chi <- chisq.test(tabla_pago)
+
+cat("Prueba ómnibus:\n")
+
+# Mostrar las frecuencias esperadas usando los resultados de la prueba
+cat("Frecuencias esperadas (desde la prueba):\n")
+esperadas_prueba <- round(prueba_chi[["expected"]], 1)
+print(esperadas_prueba)
+cat("Frecuencias esperadas bajo", minima_frec_esperada)
+cat(":", sum(esperadas_prueba < minima_frec_esperada), "\n")
+
+# Mostrar el resultado de la prueba
+cat("\nResultado de la prueba chi-cuadrado de homogeneidad:\n")
+print(prueba_chi)
+```
+
+```{r}
+# Procedimiento post hoc sí corresponde
+# (basado en script 8.5 de la Lectura 5)
+# Para la prueba de homogeneidad, cada columna se compara con el resto
+# en una tabla de 2×2 (sección 8.3.1 de la Lectura 5)
+
+if(prueba_chi[["p.value"]] < alfa)
+{
+  cat("Procedimiento post-hoc:\n")
+  
+  # Construir, para cada método de pago, la tabla 2x2 de ese método
+  # contra el resto de los métodos (basado en 8.5)
+  metodos <- colnames(tabla_pago)
+  N <- length(metodos)
+  tablas_ph <- lapply(1:N, function(i) cbind(tabla_pago[, i], rowSums(tabla_pago[, -i])))
+  
+  # Obtener las pruebas post-hoc, sin corrección de continuidad
+  pruebas_ph <- lapply(tablas_ph, chisq.test, correct = FALSE)
+  
+  # Identificar las pruebas chi-cuadrado que no cumplen condiciones
+  i_no <- which(sapply(pruebas_ph,
+                        function(p) min(p[["expected"]]) < minima_frec_esperada))
+  
+  # Cambiar la prueba post-hoc cuando no se cumplen las condiciones
+  if(length(i_no) > 0)
+    pruebas_ph[i_no] <- lapply(tablas_ph[i_no], fisher.test)
+  
+  # Preparar tabla con el resumen de resultados
+  nombre_ph <- rep("Chi cuadrado", N)
+  nombre_ph[i_no] <- "Ex. de Fisher"
+  prop_LC3 <- sapply(tablas_ph, function(t) t["LC3", 1] / sum(t[, 1]))
+  prop_LP2 <- sapply(tablas_ph, function(t) t["LP2", 1] / sum(t[, 1]))
+  p_val <- sapply(pruebas_ph, function(p) p[["p.value"]])
+  p_adj_h <- p.adjust(p_val, method = "holm")
+  sig_h <- ifelse(p_adj_h < alfa, "*", " ")
+  
+  resultados <- data.frame(metodos, round(prop_LC3, 3), round(prop_LP2, 3),
+                           nombre_ph, p_val, p_adj_h, sig_h)
+  colnames(resultados) <- c("Método", "Prop_LC3", "Prop_LP2", "Prueba",
+                            "Valor p", "P.adj_Holm", "")
+  
+  # Mostrar resumen de resultados
+  print(resultados, digits = 4)
+} else {
+  cat("No se rechaza la hipótesis nula, por lo tanto no corresponde\n")
+  cat("realizar un procedimiento post hoc.\n")
+}
+```
+
+## Conclusión
+
+Dado que el valor $p$ global de la prueba de chi-cuadrado fue de 0.001346 (menor al nivel de significancia dado de 0.05), se rechaza la hipótesis nula ($H_0$). Esto demuestra que la distribución de las preferencias en los métodos de pago no es independiente de la sucursal, es decir, difiere significativamente entre la sucursal LC3 y la sucursal LP2.
+
+Para identificar exactamente en qué métodos de pago radican estas diferencias, se analizan los resultados del procedimiento post-hoc:  
+Efectivo ($p_{adj} = 0.0009018 < 0.05$): Presenta una diferencia estadísticamente significativa. En la sucursal LC3, el pago en efectivo predomina ampliamente con un 73.3\%, mientras que en la sucursal LP2 representa solo el 26.7\%.  
+Tarjeta de Crédito ($p_{adj} = 0.0198487 < 0.05$): También muestra diferencias estadísticamente significativas. En este caso, la sucursal LP2 concentra el mayor uso con un 76.5\%, frente al 23.5\% observado en LC3.  
+Tarjeta de Débito ($p_{adj} = 0.1171518 > 0.05$): No presenta diferencias estadísticamente significativas entre ambas sucursales. Aunque numéricamente difieren (30.8\% en LC3 frente a 69.2\% en LP2), la evidencia no es suficiente para asegurar que las proporciones reales sean distintas en la población general para este medio de pago.
+
+De esto se desprende que no, la evidencia apunta a que sí existe diferencia estadística suficiente para afirmar que la proporción de clientes que prefieren distintos métodos de pago varía entre ambas sucursales. Particularmente, la sucursal LC3 se encuentra en una zona socioeconómica que prefiere más el uso de efectivo, mientras que la clientela de la sucursal LP2 prefiere mayormente realizar los pagos mediante tarjeta de crédito.
+
+## Pregunta incógnita 
+
+Al revisar el enunciado nos dimos que cuenta que realmente la independencia de los datos no estaba asegurada, debido a una confusion en los datos a analizar. Por ejemplo, se podría dar el caso de que un mismo cliente haya realizado más de una compra (con el mismo método de pago constantemente) durante la semana, inflando artificialmente la muestra. Esta inflación, podría subir el número de falsos positivos debido a que se repetirá varias la misma observación dando como resultado un valor p mucho menor de lo que realmente es. Esto podría además afectar la varianza de la muestra, disminuyendola erroneamente pues observaciones repetidas entregan falsa frecuencia de los distintos métodos de pago.
